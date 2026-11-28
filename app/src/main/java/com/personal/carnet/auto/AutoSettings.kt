@@ -94,6 +94,17 @@ class AutoSettings(context: Context) : ClaudeSettings {
         return true
     }
 
+    /** 哪条通知（系统给的 key）记成了哪一笔：钱包过很久才更新同一条通知时，认得是记过的 */
+    fun entryForNotification(key: String): Long? = sp.getString("keys", null)?.let { JSONObject(it).optLong(key, -1) }?.takeIf { it >= 0 }
+
+    @Synchronized
+    fun rememberNotification(key: String, entryId: Long) {
+        val old = sp.getString("keys", null)?.let { JSONObject(it) } ?: JSONObject()
+        val kept = JSONObject().put(key, entryId)
+        old.keys().asSequence().filter { it != key }.take(49).forEach { kept.put(it, old.getLong(it)) }
+        sp.edit().putString("keys", kept.toString()).commit()
+    }
+
     /** 商户 → 分类，你改过一次就记住 */
     fun merchantCategory(merchant: String): String? = sp.getString("m:" + merchant.lowercase(), null)
 

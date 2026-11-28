@@ -125,9 +125,15 @@ class Repository(private val dao: CarnetDao, private val prefs: Prefs) {
 
     suspend fun snapshotNow(): Snapshot = snapshot.first()
 
-    /** 前后 3 分钟内同一个账户同样金额的，当作同一笔（钱包有时会重发通知） */
-    suspend fun hasSimilar(accountId: Long, cents: Long, timeMillis: Long): Boolean =
-        dao.countSimilar(accountId, cents, timeMillis - 180_000, timeMillis + 180_000) > 0
+    /** 钱包重发、更新通知时会再来一条：同一个账户同样金额、时间挨着的，见 [AutoDedup] */
+    suspend fun hasSimilar(accountId: Long, cents: Long, timeMillis: Long, merchant: String): Boolean {
+        val window = com.personal.carnet.auto.AutoDedup.SAME_MERCHANT_MILLIS
+        val candidates = dao.similar(accountId, cents, timeMillis - window, timeMillis + window)
+            .map { com.personal.carnet.auto.AutoDedup.Candidate(it.timeMillis, it.note) }
+        return com.personal.carnet.auto.AutoDedup.isDuplicate(timeMillis, merchant, candidates)
+    }
+
+    suspend fun entryNow(id: Long): Entry? = dao.entry(id)
 
     /** 把一笔改记到另一个账本，记进账本的金额按这一笔当时的汇率重新换算 */
     suspend fun moveToLedger(entryId: Long, ledgerId: Long) {
