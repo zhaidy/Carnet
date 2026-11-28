@@ -70,6 +70,11 @@ class AutoRecorder(
         // 同一条通知更新了（换了商户名），金额没变就是记过的那笔
         val earlier = notificationKey?.let { settings.entryForNotification(it) }?.let { repo.entryNow(it) }
         if (earlier != null && earlier.amountCents == payment.cents) return Result(payment, account.name, category, null, "这条通知更新了，之前已经记过")
+        // 你删掉的旧通知，钱包下次来新通知时又弹一遍（标题正文一模一样），也是记过的那笔
+        val reposted = settings.entryForNotification(contentKey(title, text))?.let { repo.entryNow(it) }
+        if (reposted != null && reposted.amountCents == payment.cents && kotlin.math.abs(reposted.timeMillis - postTime) <= AutoDedup.REPOST_MILLIS) {
+            return Result(payment, account.name, category, null, "这条是之前的通知又弹了一遍，已经记过")
+        }
         if (repo.hasSimilar(account.id, payment.cents, postTime, payment.merchant)) return Result(payment, account.name, category, null, "差不多同一时间已经有一笔一样的了")
 
         val entry = EntryFactory.spending(
@@ -82,6 +87,7 @@ class AutoRecorder(
         val id = repo.addEntry(entry)
         settings.addRecent(id)
         notificationKey?.let { settings.rememberNotification(it, id) }
+        settings.rememberNotification(contentKey(title, text), id)
         notifyRecorded(id, payment, account.name, Categories.of(category).label, sharedAvailable = !payment.refund && ledgers.any { it.shared } && !ledger.shared)
         return Result(payment, account.name, category, id, null)
     }
@@ -111,6 +117,7 @@ class AutoRecorder(
 
     companion object {
         const val CHANNEL = "auto_record"
+        private fun contentKey(title: String, text: String) = "内容|$title|$text"
         fun notificationId(entryId: Long) = 30_000 + (entryId % 10_000).toInt()
     }
 }

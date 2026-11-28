@@ -1,5 +1,6 @@
 package com.personal.carnet.auto
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -38,5 +39,19 @@ class AutoDedupTest {
     fun 太短的名字要完全一样() {
         assertFalse(AutoDedup.sameMerchant("M1", "M1 Shop"))
         assertTrue(AutoDedup.sameMerchant("7-11", "7 11"))
+    }
+
+    @Test
+    fun 旧通知重弹时按通知自己带的时间算() {
+        val paid = t0
+        val repostedAt = t0 + 30 * 60_000L
+        assertEquals(paid, AutoDedup.eventTime(paid, repostedAt))
+    }
+
+    @Test
+    fun 通知时间不对就用收到的时间() {
+        assertEquals(t0, AutoDedup.eventTime(0, t0))
+        assertEquals(t0, AutoDedup.eventTime(t0 + 10 * 60_000L, t0))
+        assertEquals(t0, AutoDedup.eventTime(t0 - 5L * 24 * 60 * 60_000L, t0))
     }
 }

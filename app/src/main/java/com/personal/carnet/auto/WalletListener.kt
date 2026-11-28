@@ -23,13 +23,16 @@ class WalletListener : NotificationListenerService() {
         if (!WalletParser.isWalletPackage(sbn.packageName)) return
         val app = application as CarnetApp
         if (!app.autoSettings.config.value.walletEnabled) return
+        // 钱包来第二条时会加一条「汇总」通知，里面是前一笔的内容，不是新的付款
+        if (sbn.notification.flags and Notification.FLAG_GROUP_SUMMARY != 0) return
         val extras = sbn.notification.extras
         val title = extras.getCharSequence(Notification.EXTRA_TITLE)?.toString().orEmpty()
         val text = (extras.getCharSequence(Notification.EXTRA_BIG_TEXT) ?: extras.getCharSequence(Notification.EXTRA_TEXT))?.toString().orEmpty()
         if (title.isBlank() && text.isBlank()) return
         if (!app.autoSettings.firstTime(sbn.key + "|" + title + "|" + text)) return
+        val time = AutoDedup.eventTime(sbn.notification.`when`, sbn.postTime)
         scope.launch {
-            val outcome = runCatching { app.autoRecorder.handle(title, text, sbn.postTime, notificationKey = sbn.key) }.fold(
+            val outcome = runCatching { app.autoRecorder.handle(title, text, time, notificationKey = sbn.key) }.fold(
                 { r -> r.problem ?: if (r.entryId != null) "已记下" else "没记" },
                 { e -> "出错了：" + (e.message ?: e.javaClass.simpleName) },
             )

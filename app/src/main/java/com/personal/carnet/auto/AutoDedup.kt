@@ -13,6 +13,16 @@ object AutoDedup {
     const val CLOSE_MILLIS = 3 * 60_000L
     const val SAME_MERCHANT_MILLIS = 30 * 60_000L
 
+    /** 一模一样的通知（标题、正文都一样）这么久之内又来一次，当作钱包把旧通知又弹了一遍 */
+    const val REPOST_MILLIS = 2 * 60 * 60_000L
+
+    /**
+     * 这笔付款是什么时候的。钱包把旧通知重新弹出来时 postTime 是重弹的时间，
+     * 通知自己带的 when 一般还是付款那会儿；when 看着不对（没填、太早、在将来）才用 postTime。
+     */
+    fun eventTime(whenMillis: Long, postTime: Long): Long =
+        if (whenMillis > postTime - 3 * 24 * 60 * 60_000L && whenMillis <= postTime + 60_000L) whenMillis else postTime
+
     data class Candidate(val timeMillis: Long, val note: String)
 
     fun isDuplicate(timeMillis: Long, merchant: String, candidates: List<Candidate>): Boolean =
