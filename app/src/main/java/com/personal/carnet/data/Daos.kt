@@ -47,8 +47,8 @@ interface CarnetDao {
     @Update
     suspend fun updateEntries(entries: List<Entry>)
 
-    @Query("SELECT COUNT(*) FROM entries WHERE accountId = :accountId AND amountCents = :cents AND timeMillis BETWEEN :from AND :to")
-    suspend fun countSimilar(accountId: Long, cents: Long, from: Long, to: Long): Int
+    @Query("SELECT * FROM entries WHERE accountId = :accountId AND amountCents = :cents AND timeMillis BETWEEN :from AND :to")
+    suspend fun similar(accountId: Long, cents: Long, from: Long, to: Long): List<Entry>
 
     @Query("DELETE FROM entries WHERE id = :id")
     suspend fun deleteEntry(id: Long)

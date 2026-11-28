@@ -29,7 +29,7 @@ class WalletListener : NotificationListenerService() {
         if (title.isBlank() && text.isBlank()) return
         if (!app.autoSettings.firstTime(sbn.key + "|" + title + "|" + text)) return
         scope.launch {
-            val outcome = runCatching { app.autoRecorder.handle(title, text, sbn.postTime) }.fold(
+            val outcome = runCatching { app.autoRecorder.handle(title, text, sbn.postTime, notificationKey = sbn.key) }.fold(
                 { r -> r.problem ?: if (r.entryId != null) "已记下" else "没记" },
                 { e -> "出错了：" + (e.message ?: e.javaClass.simpleName) },
             )

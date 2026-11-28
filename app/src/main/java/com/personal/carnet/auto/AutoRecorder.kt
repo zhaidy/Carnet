@@ -38,10 +38,10 @@ class AutoRecorder(
      */
     private val lock = Mutex()
 
-    suspend fun handle(title: String, text: String, postTime: Long, record: Boolean = true): Result =
-        lock.withLock { handleLocked(title, text, postTime, record) }
+    suspend fun handle(title: String, text: String, postTime: Long, record: Boolean = true, notificationKey: String? = null): Result =
+        lock.withLock { handleLocked(title, text, postTime, record, notificationKey) }
 
-    private suspend fun handleLocked(title: String, text: String, postTime: Long, record: Boolean): Result {
+    private suspend fun handleLocked(title: String, text: String, postTime: Long, record: Boolean, notificationKey: String?): Result {
         var payment = WalletParser.parse(title, text)
         if (payment == null && assistant.configured) payment = runCatching { assistant.readNotification(title, text) }.getOrNull()
         if (payment == null) return Result(null, null, null, null, "这条不像付款通知")
@@ -67,7 +67,10 @@ class AutoRecorder(
 
         val ledgers = snapshot.ledgers.map { it.ledger }
         val ledger = config.ledgerId?.let { id -> ledgers.firstOrNull { it.id == id } } ?: ledgers.firstOrNull { !it.shared } ?: ledgers.first()
-        if (repo.hasSimilar(account.id, payment.cents, postTime)) return Result(payment, account.name, category, null, "差不多同一时间已经有一笔一样的了")
+        // 同一条通知更新了（换了商户名），金额没变就是记过的那笔
+        val earlier = notificationKey?.let { settings.entryForNotification(it) }?.let { repo.entryNow(it) }
+        if (earlier != null && earlier.amountCents == payment.cents) return Result(payment, account.name, category, null, "这条通知更新了，之前已经记过")
+        if (repo.hasSimilar(account.id, payment.cents, postTime, payment.merchant)) return Result(payment, account.name, category, null, "差不多同一时间已经有一笔一样的了")
 
         val entry = EntryFactory.spending(
             kind = if (payment.refund) EntryKind.INCOME else EntryKind.EXPENSE,
@@ -78,6 +81,7 @@ class AutoRecorder(
         )
         val id = repo.addEntry(entry)
         settings.addRecent(id)
+        notificationKey?.let { settings.rememberNotification(it, id) }
         notifyRecorded(id, payment, account.name, Categories.of(category).label, sharedAvailable = !payment.refund && ledgers.any { it.shared } && !ledger.shared)
         return Result(payment, account.name, category, id, null)
     }
