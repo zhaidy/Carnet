@@ -143,6 +143,17 @@ fun LedgersScreen(
                     view.lastSettlement?.let { vm.undoSettlement(it.id) }
                     toast.show("撤销了这次两清")
                 },
+                onRecordMoney = { accountId ->
+                    val last = view.lastSettlement
+                    if (last != null) scope.launch {
+                        val who = Partner.name
+                        val ok = vm.recordSettlementMoney(
+                            last.id, accountId,
+                            (if (last.cents > 0) "${who}补的钱" else "补给$who") + " · ${view.ledger.name}两清",
+                        )
+                        toast.show(if (ok) "补记好了，账户和净资产都对上了" else "这次两清的钱已经记过了，没有重复记")
+                    }
+                },
                 confirming = confirming == view.ledger.id,
                 onAskSettle = { confirming = view.ledger.id },
                 onCancel = { confirming = null },
@@ -168,6 +179,7 @@ private fun LedgerCard(
     onOpenBills: () -> Unit,
     onMoveSettlement: (LocalDate) -> Unit,
     onUndoSettlement: () -> Unit,
+    onRecordMoney: (Long) -> Unit,
     confirming: Boolean,
     onAskSettle: () -> Unit,
     onCancel: () -> Unit,
@@ -283,6 +295,26 @@ private fun LedgerCard(
                         }
                         SmallButton("选日期", Palette.Ink, Modifier.weight(1f)) { picking = true }
                     }
+                    if (last != null && last.cents != 0L && accounts.isNotEmpty()) {
+                        var moneyAccount by rememberSaveable(l.id) {
+                            mutableStateOf((accounts.firstOrNull { it.currency == view.currency } ?: accounts.first()).id)
+                        }
+                        val incoming = last.cents > 0
+                        Label("两清时的钱没记进账户？补在这里：", size = 12.sp, weight = FontWeight.Medium)
+                        com.personal.carnet.ui.components.ChipRow(
+                            accounts.map { it.id to (it.name + " " + it.currency.symbol) },
+                            moneyAccount,
+                            if (incoming) "进哪里" else "从哪付",
+                        ) { moneyAccount = it }
+                        SmallButton(
+                            (if (incoming) "补记收到 " else "补记付出 ") + Money.format(kotlin.math.abs(last.cents), view.currency),
+                            Palette.Violet, Modifier.fillMaxWidth(),
+                        ) {
+                            onRecordMoney(moneyAccount)
+                            settleOpen = false
+                        }
+                        Label("不算收入也不算花销；已经记过的不会重复记。", size = 11.sp, weight = FontWeight.Medium)
+                    }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         SmallButton("撤销这次两清", Palette.Rose, Modifier.weight(1f)) {
                             onUndoSettlement()
@@ -325,7 +357,8 @@ private fun LedgerCard(
                         if (view.balanceCents > 0) "进哪里" else "从哪付",
                     ) { moneyAccount = it }
                     Label(
-                        if (moneyAccount == -1L) "只两清，不动账户；钱的进出你自己另外记"
+                        if (moneyAccount == -1L) "只两清，不动账户；净资产会" + (if (view.balanceCents > 0) "少 " else "多 ") +
+                            Money.format(kotlin.math.abs(view.balanceCents), c) + "，钱的进出之后可以在「上次两清 · 改」里补记"
                         else (if (view.balanceCents > 0) "${Partner.name}补的 " else "补给${Partner.name}的 ") +
                             Money.format(kotlin.math.abs(view.balanceCents), c) +
                             (if (view.balanceCents > 0) " 记进" else " 从") + "「" + (accounts.firstOrNull { it.id == moneyAccount }?.name ?: "") + "」" +

@@ -197,6 +197,20 @@ class Repository(private val dao: CarnetDao, private val prefs: Prefs) {
         dao.insert(EntryFactory.settleMoney(account, cents, ledger.currency ?: com.personal.carnet.domain.MainCurrency, prefs.defaultRate.value, note, now))
     }
 
+    /**
+     * 两清时没记钱的进出（选了「不记」、或补记的两清），事后补到 [accountId]：
+     * 金额、方向跟那次两清一致，记在两清那一刻。已经记过的返回 false，不重复记
+     */
+    suspend fun recordSettlementMoney(settlementId: Long, accountId: Long, note: String): Boolean {
+        val s = dao.settlement(settlementId) ?: return false
+        if (s.cents == 0L) return false
+        val account = dao.accountsNow().firstOrNull { it.id == accountId } ?: return false
+        val ledger = dao.ledgersNow().firstOrNull { it.id == s.ledgerId } ?: return false
+        if (dao.entriesNow().any { it.category == EntryFactory.SETTLE && it.timeMillis == s.timeMillis }) return false
+        dao.insert(EntryFactory.settleMoney(account, s.cents, ledger.currency ?: com.personal.carnet.domain.MainCurrency, prefs.defaultRate.value, note, s.timeMillis))
+        return true
+    }
+
     fun setDefaultRate(rate: FxRate) = prefs.setDefaultRate(rate)
 
     suspend fun addRule(rule: RecurringRule) = dao.insert(rule)
