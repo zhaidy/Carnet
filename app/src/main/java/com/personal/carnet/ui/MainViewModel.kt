@@ -245,6 +245,9 @@ class MainViewModel(
 
     fun undoSettlement(id: Long) = viewModelScope.launch { repo.undoSettlement(id) }
 
+    suspend fun recordSettlementMoney(settlementId: Long, accountId: Long, note: String): Boolean =
+        repo.recordSettlementMoney(settlementId, accountId, note)
+
     fun settle(ledgerId: Long, cents: Long, accountId: Long? = null, note: String = "两清") =
         viewModelScope.launch { repo.settle(ledgerId, cents, accountId, note) }
 
